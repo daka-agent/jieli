@@ -126,6 +126,23 @@
   .sign{font-family:var(--serif); font-size:11.5px; color:#B5AB9A;
     letter-spacing:.4px; text-align:right; margin:10px 0 0;}
 
+  /* ---- relay-io 交接 ---- */
+  .handoff{display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap;}
+  .hand-main{color:var(--accent);}
+  .hand-main:hover{color:#8E4F22;}
+  .relay-drop{position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(245,240,230,.86); z-index:60; pointer-events:none;}
+  .relay-drop.on{display:flex;}
+  .relay-drop-in{background:var(--card); border:1px dashed var(--accent); border-radius:14px;
+    padding:26px 34px; text-align:center;}
+  .relay-drop-in b{display:block; font-family:var(--serif); font-size:17px; font-weight:600;
+    color:var(--accent); margin-bottom:6px; letter-spacing:1px;}
+  .relay-drop-in span{font-size:12px; color:var(--ink-2);}
+  .relay-toast{position:fixed; left:50%; bottom:34px; transform:translate(-50%,8px); opacity:0;
+    background:var(--ink); color:#FDFBF6; font-size:12.5px; padding:9px 16px; border-radius:20px;
+    pointer-events:none; transition:opacity .22s, transform .22s; z-index:70;}
+  .relay-toast.on{opacity:.93; transform:translate(-50%,0);}
+
   @media (max-width:820px){
     body{padding:14px 10px 28px;}
     .room{padding:20px 16px 16px; border-radius:10px;}
@@ -216,9 +233,21 @@
 
   <div class="foot">
     <p class="duty">值班生 · <b>我不评价 · 不诊断 · 不给建议 · 不算完成率。我只记得 · 递得 · 说得。</b></p>
-    <button class="reset" onclick="resetDemo()">重置演示数据</button>
+    <div class="handoff">
+      <button class="reset hand-main" onclick="exportRoom()">交给下一个人</button>
+      <button class="reset" onclick="pickRoom()">接过一本</button>
+      <button class="reset" id="restore-btn" onclick="restorePrev()" style="display:none">找回上一本</button>
+      <button class="reset" onclick="resetDemo()">重置演示数据</button>
+    </div>
   </div>
   <p class="sign">Designed by Daka</p>
+</div>
+
+<div class="relay-drop" id="relay-drop">
+  <div class="relay-drop-in">
+    <b>松开，接过这本</b>
+    <span>只认从这间屋子「交给下一个人」导出的接力本</span>
+  </div>
 </div>
 
 <script>
@@ -442,6 +471,126 @@ function resetDemo(){
   if(!confirm('把屋子恢复成初始演示数据？你在上面的操作会被清掉。')) return;
   state=seed(); save(); editingId=null; blockerId=null; showOldNotes=false; renderAll();
 }
+
+/* ---------- relay-io 交接：交给下一个人 / 接过一本 ---------- */
+const APP_TAG = 'jieli-room';
+const BACKUP_KEY = 'jieli-demo-prev';
+
+function nowStamp(){
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+
+function toast(msg){
+  let t=document.getElementById('relay-toast');
+  if(!t){ t=document.createElement('div'); t.id='relay-toast'; t.className='relay-toast'; document.body.appendChild(t); }
+  t.textContent=msg; t.classList.add('on');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'), 2800);
+}
+
+function exportRoom(){
+  const pack={app:APP_TAG, v:1, name:'接力 · 一间屋子', exportedAt:new Date().toISOString(), state:state};
+  const blob=new Blob([JSON.stringify(pack,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download='接力-一间屋子-'+nowStamp()+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1500);
+  toast('这本已经存到你电脑上了，发给下一个人就行');
+}
+
+function pickRoom(){
+  const inp=document.createElement('input');
+  inp.type='file'; inp.accept='.json,application/json';
+  inp.onchange=()=>{ const f=inp.files&&inp.files[0]; if(f) readRoom(f); };
+  inp.click();
+}
+
+function readRoom(file){
+  const fr=new FileReader();
+  fr.onload=()=>{
+    let pack=null;
+    try{ pack=JSON.parse(fr.result); }catch(e){ pack=null; }
+    if(!pack || pack.app!==APP_TAG || !pack.state){
+      alert('这不是一本接力本。\n只认从这间屋子「交给下一个人」导出的文件。');
+      return;
+    }
+    const st=roomNormalize(pack.state);
+    const when=pack.exportedAt?String(pack.exportedAt).slice(0,10):'不知道哪一天';
+    const ok=confirm('接过这本 '+when+' 交出来的接力本？\n\n'
+      +'桌面 '+st.cards.length+' 张卡，桌下 '+st.sunk.length+' 张，'
+      +'接力本 '+st.notes.length+' 张经验，回响 '+st.letters.length+' 封。\n\n'
+      +'当前屋子里的东西会先留一份底，随时能找回来。');
+    if(!ok) return;
+    try{ localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); }catch(e){}
+    state=st; editingId=null; blockerId=null; showOldNotes=false;
+    save(); renderAll(); refreshRestore();
+    toast(when==='不知道哪一天' ? '接过了。' : '接过了。这本是 '+when+' 交出来的');
+  };
+  fr.onerror=()=>alert('这个文件读不出来。');
+  fr.readAsText(file);
+}
+
+function roomNormalize(s){
+  const arr=x=>Array.isArray(x)?x:[];
+  const num=(v,d)=>{ const n=+v; return Number.isFinite(n)?n:d; };
+  const str=v=>v==null?'':String(v);
+  const cards=arr(s.cards).filter(c=>c&&c.id&&typeof c.title==='string').map(c=>({
+    id:str(c.id), title:str(c.title), tag:str(c.tag),
+    status:c.status==='claimed'?'claimed':'pending',
+    edits:num(c.edits,0),
+    blockers:arr(c.blockers).filter(b=>b&&b.text).map(b=>({text:str(b.text), count:Math.max(1,num(b.count,1))})),
+    delivered:arr(c.delivered).filter(Boolean).map(str)
+  }));
+  const notes=arr(s.notes).filter(n=>n&&n.id).map(n=>({
+    id:str(n.id), pit:str(n.pit), method:str(n.method), word:str(n.word), tag:str(n.tag),
+    usedCount:num(n.usedCount,0), time:num(n.time,Date.now())
+  }));
+  const sunk=arr(s.sunk).filter(c=>c&&c.title).map(c=>({id:str(c.id)||uid(), title:str(c.title)}));
+  const letters=arr(s.letters).filter(L=>L&&Array.isArray(L.lines)).map(L=>({
+    no:Math.max(1,num(L.no,1)), period:str(L.period),
+    lines:L.lines.map(str), time:num(L.time,Date.now())
+  }));
+  return {cards:cards, notes:notes, letters:letters, sunk:sunk};
+}
+
+function restorePrev(){
+  let raw=null;
+  try{ raw=localStorage.getItem(BACKUP_KEY); }catch(e){}
+  if(!raw){ alert('还没有留过底。'); return; }
+  if(!confirm('把屋子换回接过这本之前的样子？')) return;
+  let prev=null;
+  try{ prev=JSON.parse(raw); }catch(e){ prev=null; }
+  if(!prev){ alert('那份底读不出来。'); return; }
+  state=roomNormalize(prev); editingId=null; blockerId=null; showOldNotes=false;
+  save(); renderAll(); refreshRestore();
+  toast('屋子换回来了');
+}
+
+function refreshRestore(){
+  let has=false;
+  try{ has=!!localStorage.getItem(BACKUP_KEY); }catch(e){}
+  const b=document.getElementById('restore-btn');
+  if(b) b.style.display = has?'inline-block':'none';
+}
+
+let relayDepth=0;
+function wireDrop(){
+  const layer=document.getElementById('relay-drop');
+  if(!layer) return;
+  const show=on=>layer.classList.toggle('on', !!on);
+  window.addEventListener('dragenter', e=>{ e.preventDefault(); relayDepth++; show(true); });
+  window.addEventListener('dragover', e=>{ e.preventDefault(); });
+  window.addEventListener('dragleave', e=>{ e.preventDefault(); relayDepth=Math.max(0,relayDepth-1); if(!relayDepth) show(false); });
+  window.addEventListener('drop', e=>{
+    e.preventDefault(); relayDepth=0; show(false);
+    const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(f) readRoom(f);
+  });
+}
+
+refreshRestore();
+wireDrop();
 
 renderAll();
 </script>
