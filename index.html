@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接力 · 一间屋子</title>
+<style>
+  :root{
+    --paper:#F5F0E6;        /* 屋子外的墙：米色纸 */
+    --room:#FDFBF6;         /* 屋子：更白的纸 */
+    --card:#FFFFFF;
+    --ink:#3B332A;          /* 深棕文字 */
+    --ink-2:#7A6F60;        /* 次要文字 */
+    --accent:#A9622B;       /* 赭石强调 */
+    --accent-soft:#F3E4D4;
+    --line:#E3D9C6;
+    --sunk:#F2EDE1;
+    --serif:"Noto Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--sans); font-size:14px; line-height:1.6;
+    padding:28px 20px 40px;
+  }
+  .room{
+    max-width:1180px; margin:0 auto; background:var(--room);
+    border:1px solid var(--line); border-radius:14px;
+    padding:28px 30px 22px;
+  }
+  /* 门楣 */
+  .head{display:flex; align-items:baseline; justify-content:space-between; gap:16px;
+    padding-bottom:18px; border-bottom:1px solid var(--line); margin-bottom:22px; flex-wrap:wrap;}
+  .brand h1{font-family:var(--serif); font-size:30px; font-weight:600; margin:0; letter-spacing:2px;}
+  .brand p{margin:4px 0 0; color:var(--ink-2); font-size:13px;}
+  .head-note{font-family:var(--serif); color:var(--accent); font-size:14px; margin:0;}
+
+  /* 屋子布局 */
+  .house{display:grid; grid-template-columns:1.9fr 1fr; gap:18px;}
+  .row-bottom{grid-column:1 / -1; display:grid; grid-template-columns:1fr 1.25fr; gap:18px;}
+  .zone{
+    background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:16px 18px; min-height:120px;
+  }
+  .zone-title{display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+    margin:0 0 4px;}
+  .zone-title h2{font-family:var(--serif); font-size:17px; font-weight:600; margin:0;}
+  .zone-title .hint{font-size:11px; color:var(--ink-2);}
+  .zone-sub{font-size:11px; color:var(--ink-2); margin:0 0 14px;}
+
+  /* 卡片 */
+  .cards{display:flex; flex-direction:column; gap:10px;}
+  .card{border:1px solid var(--line); border-radius:9px; padding:12px 14px; background:var(--card);}
+  .card.claimed{border-left:3px solid var(--accent);}
+  .card-top{display:flex; align-items:center; justify-content:space-between; gap:10px;}
+  .card-title{font-size:14px; color:var(--ink); cursor:text; flex:1;}
+  .card-title:hover{text-decoration:underline dotted var(--line); text-underline-offset:3px;}
+  .badge{font-size:11px; padding:2px 9px; border-radius:20px; white-space:nowrap;}
+  .badge.pending{background:#F1EDE3; color:var(--ink-2);}
+  .badge.claimed{background:var(--accent-soft); color:var(--accent);}
+  .marks{display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:8px; font-size:11px; color:var(--ink-2);}
+  .marks b{color:var(--accent); font-weight:600;}
+  .blockers{margin-top:8px; display:flex; flex-direction:column; gap:4px;}
+  .blocker{font-size:11.5px; color:#8A4B1E; background:#FCF3E9; border-radius:5px; padding:4px 9px; display:inline-block; align-self:flex-start;}
+  .delivered{margin-top:10px; padding:9px 11px; background:#FAF6EC; border:1px dashed var(--line); border-radius:7px;}
+  .delivered .lab{font-size:10.5px; color:var(--accent); margin-bottom:5px; letter-spacing:.5px;}
+  .delivered .word{font-family:var(--serif); font-size:12.5px; color:var(--ink);}
+  .ops{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;}
+  button{
+    font-family:var(--sans); font-size:12px; cursor:pointer;
+    border:1px solid var(--line); background:var(--card); color:var(--ink-2);
+    border-radius:6px; padding:5px 12px; transition:.15s;
+  }
+  button:hover{border-color:var(--accent); color:var(--accent);}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent);}
+  button.primary:hover{background:#8E4F22;}
+  button.ghost{border:none; background:transparent; color:var(--ink-2); padding:3px 6px; font-size:11px;}
+  button.ghost:hover{color:var(--accent);}
+
+  /* 表单 */
+  .form{border:1px dashed var(--line); border-radius:8px; padding:12px; margin-bottom:14px; background:#FBF8F0;}
+  .form input, .form textarea{
+    width:100%; font-family:var(--sans); font-size:13px; color:var(--ink);
+    border:1px solid var(--line); border-radius:6px; padding:8px 10px; background:#fff; margin-bottom:8px; resize:vertical;
+  }
+  .form input:focus, .form textarea:focus{outline:none; border-color:var(--accent);}
+  .form label{display:block; font-size:11px; color:var(--ink-2); margin-bottom:4px;}
+  .form-actions{display:flex; gap:8px; margin-top:2px;}
+  .inline-input{width:100%; font-size:13px; border:1px solid var(--accent); border-radius:5px; padding:5px 8px; background:#fff; color:var(--ink);}
+
+  /* 经验卡 */
+  .notes{display:flex; flex-direction:column; gap:12px;}
+  .note{border:1px solid var(--line); border-radius:9px; padding:12px 14px; background:#FFFDF8;}
+  .note-tag{font-size:10.5px; color:var(--accent); background:var(--accent-soft); border-radius:20px; padding:2px 9px; display:inline-block; margin-bottom:8px;}
+  .note-line{font-size:12.5px; display:flex; gap:8px; margin-bottom:5px; color:var(--ink-2);}
+  .note-line .k{color:var(--accent); flex-shrink:0;}
+  .note-line.last{color:var(--ink); font-family:var(--serif);}
+  .note-old{opacity:.72;}
+  .fold{font-size:11px; color:var(--ink-2); margin-top:6px;}
+
+  /* 桌下 */
+  .sunk-card{background:var(--sunk); border-radius:7px; padding:8px 11px; margin-bottom:7px; font-size:12.5px; color:var(--ink-2);}
+
+  /* 回响信 */
+  .letter{background:#FFFDF7; border:1px solid var(--line); border-radius:9px; padding:18px 20px; font-family:var(--serif);}
+  .letter-head{display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:12px; flex-wrap:wrap;}
+  .letter-head .t{font-size:16px; font-weight:600;}
+  .letter-head .d{font-size:11px; color:var(--ink-2); font-family:var(--sans);}
+  .letter-salute{font-size:13px; margin:0 0 6px;}
+  .letter-intro{font-size:12px; color:var(--ink-2); font-family:var(--sans); margin:0 0 12px;}
+  .letter-line{font-size:13px; line-height:1.75; margin:0 0 9px; display:flex; gap:10px;}
+  .letter-line .n{color:var(--accent); font-family:var(--sans); font-size:11px; padding-top:4px; flex-shrink:0;}
+  .letter-end{font-size:12.5px; color:var(--ink-2); margin:14px 0 0;}
+  .letter-empty{color:var(--ink-2); font-family:var(--sans); font-size:12.5px; padding:18px 4px; text-align:center;}
+
+  /* 页脚守线 */
+  .foot{margin-top:22px; padding-top:14px; border-top:1px solid var(--line);
+    display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;}
+  .duty{font-family:var(--serif); font-size:12.5px; color:var(--ink-2); margin:0;}
+  .duty b{color:var(--accent); font-weight:600;}
+  .reset{font-size:11px; color:#B5AB9A; border:none; background:none; cursor:pointer;}
+  .reset:hover{color:var(--ink-2);}
+
+  @media (max-width:820px){
+    .house{grid-template-columns:1fr;}
+    .row-bottom{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+<div class="room">
+  <div class="head">
+    <div class="brand">
+      <h1>接力</h1>
+      <p>一间屋子 · 为我的团队做的</p>
+    </div>
+    <p class="head-note">让做过的事留下来，让踩过的坑递下去。</p>
+  </div>
+
+  <div class="house">
+    <!-- 桌面 -->
+    <section class="zone" id="desk-zone">
+      <div class="zone-title">
+        <h2>桌面 · 正在做的事</h2>
+        <span class="hint">每张卡上点「改一下标题」，改一次记一笔</span>
+      </div>
+      <p class="zone-sub">卡上只有"要做成什么样"——没有负责人栏。谁做谁认领。</p>
+      <div class="cards" id="desk-cards"></div>
+      <button class="ghost" id="add-card-btn" onclick="toggleForm('card-form')" style="margin-top:10px;">＋ 放一张新卡</button>
+      <div class="form" id="card-form" style="display:none">
+        <label>要做成什么样</label>
+        <input id="new-card-title" placeholder="例：让没听过的人也能讲明白">
+        <label>这是哪件事（一个短标签，用来把旧经验递过来）</label>
+        <input id="new-card-tag" placeholder="例：讲稿">
+        <div class="form-actions">
+          <button class="primary" onclick="addCard()">放上桌</button>
+          <button onclick="toggleForm('card-form')">取消</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 接力本 -->
+    <section class="zone" id="notes-zone">
+      <div class="zone-title">
+        <h2>接力本</h2>
+        <span class="hint">给下一个人写的</span>
+      </div>
+      <p class="zone-sub">每件事做完，写三行。最近三张浮在上面。</p>
+      <div class="notes" id="note-list"></div>
+      <button class="ghost" id="add-note-btn" onclick="toggleForm('note-form')" style="margin-top:10px;">＋ 写一张经验卡</button>
+      <div class="form" id="note-form" style="display:none">
+        <label>踩的坑</label>
+        <input id="n-pit" placeholder="哪里容易摔">
+        <label>好用的法子</label>
+        <input id="n-method" placeholder="直接能用的招">
+        <label>给下一个人的一句话</label>
+        <input id="n-word" placeholder="一句短短的话">
+        <label>这是哪件事（标签）</label>
+        <input id="n-tag" placeholder="例：讲稿">
+        <div class="form-actions">
+          <button class="primary" onclick="addNote()">写下来</button>
+          <button onclick="toggleForm('note-form')">取消</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 桌下 + 回响 -->
+    <div class="row-bottom">
+      <section class="zone">
+        <div class="zone-title"><h2>桌下 · 做过的事</h2><span class="hint" id="sunk-count"></span></div>
+        <p class="zone-sub">做完的卡不删，沉到这儿，留着。</p>
+        <div id="sunk-list"></div>
+      </section>
+      <section class="zone">
+        <div class="zone-title">
+          <h2>回响 · 每周一封信</h2>
+          <button class="primary" onclick="generateLetter()">生成这一周的回响</button>
+        </div>
+        <p class="zone-sub">只念桌上的真实痕迹，不评价、不打分。</p>
+        <div id="letter-box"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="foot">
+    <p class="duty">值班生 · <b>我不评价 · 不诊断 · 不给建议 · 不算完成率。我只记得 · 递得 · 说得。</b></p>
+    <button class="reset" onclick="resetDemo()">重置演示数据</button>
+  </div>
+</div>
+
+<script>
+/* ---------- 数据 ---------- */
+const KEY = 'jieli-demo-v1';
+let editingId = null;
+let blockerId = null;
+let showOldNotes = false;
+
+function uid(){ return 'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+function seed(){
+  return {
+    cards:[
+      {id:uid(), title:'让没听过的人也能讲明白', tag:'讲稿', status:'claimed', edits:2, blockers:[], delivered:[]},
+      {id:uid(), title:'每条数字都能指回权威出处', tag:'来源核对', status:'claimed', edits:0, blockers:[{text:'确认报道日期',count:2}], delivered:[]},
+      {id:uid(), title:'用一张图讲清四层架构', tag:'四层架构', status:'pending', edits:0, blockers:[], delivered:[]}
+    ],
+    notes:[
+      {id:uid(), pit:'长句一多，听众就走神', method:'先讲结论，再讲故事', word:'第 7 页拆成三句，讲得动', tag:'讲稿', usedCount:1, time:Date.now()-86400000*3},
+      {id:uid(), pit:'日期没标到具体报道', method:'记的时候就写清哪一篇', word:'来源要能指回去', tag:'来源核对', usedCount:0, time:Date.now()-86400000*2},
+      {id:uid(), pit:'四层讲成了四个词', method:'画成一层叠一层的图', word:'先让人看见，再让人记住', tag:'四层架构', usedCount:0, time:Date.now()-86400000}
+    ],
+    letters:[],
+    sunk:[
+      {id:uid(), title:'5W1H 一页说清'},
+      {id:uid(), title:'从 2016 到 2026 的时间轴'}
+    ]
+  };
+}
+var memFallback = null;  // 本地存储不可用时，退回内存，保证交互照常工作
+function load(){ try{ const r=localStorage.getItem(KEY); return r?JSON.parse(r):(memFallback||null); }catch(e){ return memFallback||null; } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} memFallback=JSON.stringify(state); }
+let state = load() || seed();
+save();
+
+function esc(s){ return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function cnNum(n){ const a=['零','一','二','三','四','五','六','七','八','九','十']; return n<=10?a[n]:String(n); }
+function toggleForm(id){
+  const el=document.getElementById(id);
+  const opening = el.style.display==='none';
+  el.style.display = opening?'block':'none';
+  if(opening){ const first=el.querySelector('input'); if(first) setTimeout(()=>first.focus(),0); }
+}
+
+/* ---------- 渲染 ---------- */
+function renderDesk(){
+  const box=document.getElementById('desk-cards');
+  const active=state.cards.filter(c=>c.status!=='sunk');
+  if(!active.length){ box.innerHTML='<div style="color:var(--ink-2);font-size:12.5px;">桌上还没有卡。放一张上来吧。</div>'; return; }
+  box.innerHTML = active.map(c=>{
+    const titleHtml = editingId===c.id
+      ? `<input class="inline-input" id="edit-${c.id}" value="${esc(c.title)}" onblur="saveEdit('${c.id}')" onkeydown="if(event.key==='Enter'){event.preventDefault();saveEdit('${c.id}')}" autofocus>`
+      : `<span class="card-title" onclick="startEdit('${c.id}')">${esc(c.title)}</span>`;
+    const badge = c.status==='claimed' ? '<span class="badge claimed">已认领</span>' : '<span class="badge pending">待认领</span>';
+    let marks = '';
+    if(c.edits>0) marks += `<span>改过 <b>${cnNum(c.edits)}</b> 回</span>`;
+    if(c.delivered && c.delivered.length) marks += `<span>收到了 <b>${cnNum(c.delivered.length)}</b> 张递来的经验</span>`;
+    const markHtml = marks ? `<div class="marks">${marks}</div>` : '';
+    const blockHtml = c.blockers.length
+      ? `<div class="blockers">${c.blockers.map(b=>`<span class="blocker">卡点：${esc(b.text)}（${cnNum(b.count)}次）</span>`).join('')}</div>`
+      : '';
+    let deliverHtml='';
+    if(c.delivered && c.delivered.length){
+      const words=c.delivered.map(id=>state.notes.find(n=>n.id===id)).filter(Boolean);
+      if(words.length){
+        deliverHtml = `<div class="delivered"><div class="lab">旁边递来的经验 · 看不看由你</div>`+
+          words.map(n=>`<div class="word">${esc(n.word)}</div>`).join('')+`</div>`;
+      }
+    }
+    let ops='';
+    if(c.status==='pending'){
+      ops = `<button class="primary" onclick="claimCard('${c.id}')">认领</button>`;
+    }else{
+      ops = `<button onclick="startEdit('${c.id}')">改一下标题</button>`+
+            `<button onclick="startBlocker('${c.id}')">标一个卡点</button>`+
+            `<button onclick="sinkCard('${c.id}')">做完了，沉下去</button>`;
+    }
+    const blockerInput = blockerId===c.id
+      ? `<div class="form" style="margin:8px 0 0;padding:8px;"><input class="inline-input" id="blk-${c.id}" placeholder="卡在哪？写一句" onkeydown="if(event.key==='Enter'){event.preventDefault();saveBlocker('${c.id}')}"><div class="form-actions"><button class="primary" onclick="saveBlocker('${c.id}')">记下</button><button onclick="cancelBlocker()">取消</button></div></div>`
+      : '';
+    return `<div class="card ${c.status==='claimed'?'claimed':''}">
+      <div class="card-top">${titleHtml}${badge}</div>
+      ${markHtml}${blockHtml}${deliverHtml}${blockerInput}
+      <div class="ops">${ops}</div>
+    </div>`;
+  }).join('');
+  if(editingId){ const el=document.getElementById('edit-'+editingId); if(el){el.focus(); el.select();} }
+  if(blockerId){ const el=document.getElementById('blk-'+blockerId); if(el) el.focus(); }
+}
+
+function renderNotes(){
+  const box=document.getElementById('note-list');
+  if(!state.notes.length){ box.innerHTML='<div style="color:var(--ink-2);font-size:12.5px;">接力本还是空的。一件事做完，回来写三行。</div>'; return; }
+  const sorted=[...state.notes].sort((a,b)=>b.time-a.time);
+  const shown = showOldNotes ? sorted : sorted.slice(0,3);
+  let html = shown.map((n,i)=>`
+    <div class="note ${(!showOldNotes && i>=3)?'note-old':''}">
+      <span class="note-tag">${esc(n.tag||'未标')}</span>
+      <div class="note-line"><span class="k">踩的坑 ·</span><span>${esc(n.pit)}</span></div>
+      <div class="note-line"><span class="k">好用的法子 ·</span><span>${esc(n.method)}</span></div>
+      <div class="note-line last"><span class="k">给下一个人 ·</span><span>${esc(n.word)}</span></div>
+    </div>`).join('');
+  if(sorted.length>3){
+    html += `<button class="ghost" onclick="toggleOld()">${showOldNotes?'收起更早的':'展开更早的 '+cnNum(sorted.length-3)+' 张'}</button>`;
+  }
+  box.innerHTML=html;
+}
+
+function renderSunk(){
+  const box=document.getElementById('sunk-list');
+  document.getElementById('sunk-count').textContent = state.sunk.length?('留着 '+cnNum(state.sunk.length)+' 张'):'';
+  box.innerHTML = state.sunk.length
+    ? state.sunk.map(c=>`<div class="sunk-card">${esc(c.title)}</div>`).join('')
+    : '<div style="color:var(--ink-2);font-size:12.5px;">还没有沉下去的卡。</div>';
+}
+
+function renderLetter(){
+  const box=document.getElementById('letter-box');
+  const L=state.letters[0];
+  if(!L){ box.innerHTML='<div class="letter-empty">桌上还没有足够的痕迹。<br>去做几件事，再回来——信只念真实发生过的事。</div>'; return; }
+  const lines=L.lines.map((s,i)=>`<p class="letter-line"><span class="n">${String(i+1).padStart(2,'0')}</span><span>${esc(s)}</span></p>`).join('');
+  box.innerHTML=`<div class="letter">
+    <div class="letter-head"><span class="t">回响</span><span class="d">第 ${cnNum(L.no)} 封 · ${esc(L.period)}</span></div>
+    <p class="letter-salute">给这张桌子前的你们：</p>
+    <p class="letter-intro">这一周，桌上发生了这些事。我只念，不评。</p>
+    ${lines}
+    <p class="letter-end">我只看得见这些。它意味着什么，我不替你们说。</p>
+  </div>`;
+}
+function renderAll(){ renderDesk(); renderNotes(); renderSunk(); renderLetter(); }
+
+/* ---------- 操作 ---------- */
+function addCard(){
+  const t=document.getElementById('new-card-title').value.trim();
+  const tag=document.getElementById('new-card-tag').value.trim();
+  if(!t){ alert('先写一句"要做成什么样"。'); return; }
+  state.cards.push({id:uid(), title:t, tag, status:'pending', edits:0, blockers:[], delivered:[]});
+  document.getElementById('new-card-title').value=''; document.getElementById('new-card-tag').value='';
+  toggleForm('card-form'); save(); renderAll();
+}
+function startEdit(id){ editingId=id; renderDesk(); }
+function saveEdit(id){
+  const c=state.cards.find(x=>x.id===id); if(!c) return;
+  const el=document.getElementById('edit-'+id);
+  const v=el?el.value.trim():c.title;
+  if(v && v!==c.title){ c.title=v; c.edits++; }
+  editingId=null; save(); renderAll();
+}
+function claimCard(id){
+  const c=state.cards.find(x=>x.id===id); if(!c) return;
+  c.status='claimed';
+  // 按"事"标签，把相关旧经验卡静静递过来（系统只搬运，不判断）
+  if(c.tag){
+    c.delivered = state.notes.filter(n=>n.tag===c.tag).map(n=>n.id);
+    // "法子被用上"的痕迹记在经验卡自己身上——即使这张卡后来沉下去，痕迹也不丢
+    c.delivered.forEach(id=>{ const n=state.notes.find(x=>x.id===id); if(n) n.usedCount=(n.usedCount||0)+1; });
+  }
+  save(); renderAll();
+}
+function startBlocker(id){ blockerId=id; renderDesk(); }
+function cancelBlocker(){ blockerId=null; renderDesk(); }
+function saveBlocker(id){
+  const c=state.cards.find(x=>x.id===id); if(!c) return;
+  const el=document.getElementById('blk-'+id); const v=el?el.value.trim():'';
+  if(v){
+    const exist=c.blockers.find(b=>b.text===v);
+    if(exist) exist.count++; else c.blockers.push({text:v,count:1});
+  }
+  blockerId=null; save(); renderAll();
+}
+function sinkCard(id){
+  const c=state.cards.find(x=>x.id===id); if(!c) return;
+  state.sunk.push({id:uid(), title:c.title});
+  state.cards=state.cards.filter(x=>x.id!==id);
+  save(); renderAll();
+}
+function addNote(){
+  const pit=document.getElementById('n-pit').value.trim();
+  const method=document.getElementById('n-method').value.trim();
+  const word=document.getElementById('n-word').value.trim();
+  const tag=document.getElementById('n-tag').value.trim();
+  if(!pit && !method && !word){ alert('三行至少写一行。'); return; }
+  state.notes.push({id:uid(), pit, method, word, tag, usedCount:0, time:Date.now()});
+  ['n-pit','n-method','n-word','n-tag'].forEach(i=>document.getElementById(i).value='');
+  toggleForm('note-form'); save(); renderAll();
+}
+function toggleOld(){ showOldNotes=!showOldNotes; renderNotes(); }
+
+function periodText(){
+  const end=new Date(); const start=new Date(end.getTime()-6*86400000);
+  const f=d=>`${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
+  return `${f(start)} — ${f(end)}`;
+}
+function generateLetter(){
+  const lines=[];
+  // 改动痕迹
+  state.cards.filter(c=>c.edits>0).forEach(c=>{
+    lines.push(`「${c.title}」这张卡，这周改了${cnNum(c.edits)}回。`);
+  });
+  // 重复卡点（冷静照镜子：只陈述，不给结论）
+  state.cards.forEach(c=>c.blockers.forEach(b=>{
+    if(b.count>=2) lines.push(`「${c.tag||'这件事'}」这件事，卡在同一个地方——${b.text}。这周，它出现了${cnNum(b.count)}次。`);
+  }));
+  // 法子被用上（经验被递出去的证据，记在经验卡身上，卡沉下去也不丢）
+  const usedNotes = state.notes.filter(n=>(n.usedCount||0)>0);
+  usedNotes.forEach(n=>{
+    if(n.method) lines.push(`上周写下的那个法子——"${n.method}"——这周被递到了新的卡上。`);
+  });
+  // 沉下去
+  if(state.sunk.length){
+    lines.push(`${cnNum(state.sunk.length)}张卡沉到了桌子下层：${state.sunk.map(c=>c.title).join('、')}。它们没消失，只是不在桌面上了。`);
+  }
+  if(!lines.length){
+    lines.push('这一周，桌上还没有留下可以念的痕迹。去做几件事，下周再来看。');
+  }
+  state.letters.unshift({no:state.letters.length+1, period:periodText(), lines, time:Date.now()});
+  save(); renderLetter();
+}
+function resetDemo(){
+  if(!confirm('把屋子恢复成初始演示数据？你在上面的操作会被清掉。')) return;
+  state=seed(); save(); editingId=null; blockerId=null; showOldNotes=false; renderAll();
+}
+
+renderAll();
+</script>
+</body>
+</html>
